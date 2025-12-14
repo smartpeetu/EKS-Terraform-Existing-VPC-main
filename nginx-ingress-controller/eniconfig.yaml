@@ -1,0 +1,21 @@
+apiVersion: crd.k8s.amazonaws.com/v1alpha1
+kind: ENIConfig
+namespace: kube-system
+metadata:
+  name: ${availability_zone_1}
+spec:
+  securityGroups:
+    - ${cluster_sg}
+  subnet: ${non_routable_subnet_id_1}
+
+---
+
+apiVersion: crd.k8s.amazonaws.com/v1alpha1
+kind: ENIConfig
+namespace: kube-system
+metadata:
+  name: ${availability_zone_2}
+spec:
+  securityGroups:
+    - ${cluster_sg}
+  subnet: ${non_routable_subnet_id_2}

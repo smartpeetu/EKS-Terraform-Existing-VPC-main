@@ -1,0 +1,373 @@
+# ============================================================================
+# NAMESPACE FOR DEMO APPLICATION
+# ============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-app
+  labels:
+    name: demo-app
+
+---
+# ============================================================================
+# DEMO NGINX DEPLOYMENT
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-nginx
+  namespace: demo-app
+  labels:
+    app: demo-nginx
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: demo-nginx
+  template:
+    metadata:
+      labels:
+        app: demo-nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.25.3-alpine
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+        # Custom index.html to verify it's working
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /usr/share/nginx/html
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 10
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: nginx-html
+
+---
+# ============================================================================
+# CONFIGMAP FOR CUSTOM HTML CONTENT
+# ============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-html
+  namespace: demo-app
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>NGINX Ingress Test - SUCCESS!</title>
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                margin: 0;
+                padding: 0;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+                color: white;
+            }
+            .container {
+                text-align: center;
+                background: rgba(255, 255, 255, 0.1);
+                padding: 40px;
+                border-radius: 10px;
+                box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+                backdrop-filter: blur(4px);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+            }
+            h1 {
+                font-size: 3em;
+                margin-bottom: 20px;
+                color: #fff;
+            }
+            p {
+                font-size: 1.2em;
+                margin: 10px 0;
+            }
+            .success {
+                color: #4CAF50;
+                font-weight: bold;
+                font-size: 1.5em;
+            }
+            .info {
+                background: rgba(255, 255, 255, 0.2);
+                padding: 20px;
+                border-radius: 5px;
+                margin: 20px 0;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>🎉 NGINX Ingress Controller Test</h1>
+            <p class="success">✅ SUCCESS! Your ingress is working!</p>
+            <div class="info">
+                <p><strong>Pod Name:</strong> <span id="hostname">demo-nginx</span></p>
+                <p><strong>Timestamp:</strong> <span id="timestamp"></span></p>
+                <p><strong>Status:</strong> Connected via NGINX Ingress Controller</p>
+            </div>
+            <p>If you can see this page, your NGINX Ingress Controller is properly configured and routing traffic correctly.</p>
+        </div>
+        <script>
+            document.getElementById('timestamp').innerHTML = new Date().toString();
+        </script>
+    </body>
+    </html>
+
+---
+# ============================================================================
+# SERVICE FOR DEMO NGINX
+# ============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-nginx-service
+  namespace: demo-app
+  labels:
+    app: demo-nginx
+spec:
+  selector:
+    app: demo-nginx
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+  type: ClusterIP
+
+---
+# ============================================================================
+# INGRESS RESOURCE TO EXPOSE THE APPLICATION
+# ============================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-nginx-ingress
+  namespace: demo-app
+  labels:
+    app: demo-nginx
+  annotations:
+    # Use NGINX ingress class
+    kubernetes.io/ingress.class: "nginx"
+    # Alternative way to specify ingress class (recommended)
+    # ingressClassName: nginx
+    
+    # NGINX specific annotations
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    
+    # Optional: Custom error pages
+    nginx.ingress.kubernetes.io/custom-http-errors: "404,500,502,503,504"
+    
+    # Optional: Rate limiting
+    nginx.ingress.kubernetes.io/limit-connections: "20"
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+    
+    # Optional: Enable CORS
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, PUT, POST, DELETE, PATCH, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,X-CustomHeader,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Authorization"
+    
+spec:
+  ingressClassName: nginx
+  rules:
+  # Default rule - matches any hostname
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: demo-nginx-service
+            port:
+              number: 80
+      - path: /demo
+        pathType: Prefix
+        backend:
+          service:
+            name: demo-nginx-service
+            port:
+              number: 80
+
+---
+# ============================================================================
+# ADDITIONAL DEMO APP - Different Path
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app2
+  namespace: demo-app
+  labels:
+    app: demo-app2
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-app2
+  template:
+    metadata:
+      labels:
+        app: demo-app2
+    spec:
+      containers:
+      - name: app2
+        image: nginx:1.25.3-alpine
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: "32Mi"
+            cpu: "25m"
+          limits:
+            memory: "64Mi"
+            cpu: "50m"
+        volumeMounts:
+        - name: app2-config
+          mountPath: /usr/share/nginx/html
+      volumes:
+      - name: app2-config
+        configMap:
+          name: app2-html
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app2-html
+  namespace: demo-app
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Demo App 2 - Path Based Routing Test</title>
+        <style>
+            body { 
+                font-family: Arial, sans-serif; 
+                background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+                margin: 0; 
+                padding: 20px; 
+                color: white;
+                text-align: center;
+                min-height: 100vh;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+            }
+            .container {
+                background: rgba(255, 255, 255, 0.1);
+                padding: 40px;
+                border-radius: 10px;
+                backdrop-filter: blur(4px);
+            }
+            h1 { color: #fff; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>🚀 Demo App 2</h1>
+            <h2>Path-Based Routing Success!</h2>
+            <p>This is a different application served on the /app2 path</p>
+            <p>Your NGINX Ingress Controller is handling multiple applications correctly!</p>
+        </div>
+    </body>
+    </html>
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app2-service
+  namespace: demo-app
+  labels:
+    app: demo-app2
+spec:
+  selector:
+    app: demo-app2
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+  type: ClusterIP
+
+---
+# ============================================================================
+# INGRESS FOR SECOND APP (Path-based routing)
+# ============================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-app2-ingress
+  namespace: demo-app
+  labels:
+    app: demo-app2
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+  - http:
+      paths:
+      - path: /app2
+        pathType: Prefix
+        backend:
+          service:
+            name: demo-app2-service
+            port:
+              number: 80
+
+---
+# ============================================================================
+# HORIZONTAL POD AUTOSCALER FOR DEMO APP
+# ============================================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: demo-nginx-hpa
+  namespace: demo-app
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: demo-nginx
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80

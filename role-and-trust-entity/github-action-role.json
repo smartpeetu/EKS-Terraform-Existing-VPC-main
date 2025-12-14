@@ -1,0 +1,43 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "eks:*",
+                "ec2:*",
+                "iam:PassRole",
+                "iam:GetRole",
+                "iam:CreateRole",
+                "iam:AttachRolePolicy",
+                "iam:CreateInstanceProfile",
+                "iam:AddRoleToInstanceProfile",
+                "iam:ListRoles",
+                "autoscaling:*",
+                "elasticloadbalancing:*",
+                "cloudformation:*",
+                "cloudwatch:*",
+                "logs:*",
+                "ecr:*",
+                "iam:ListRolePolicies",
+                "iam:CreatePolicy",
+                "ssm:GetParameter",
+                "ssm:DescribeParameters",
+                "kms:Decrypt",
+                "kms:ListAliases",
+                "iam:ListAttachedRolePolicies",
+                "iam:GetPolicy",
+                "iam:GetPolicyVersion",
+                "iam:ListInstanceProfilesForRole",
+                "iam:ListPolicyVersions",
+                "iam:DeleteRole",
+                "iam:DeletePolicy",
+                "iam:DetachRolePolicy",
+                "iam:CreateOpenIDConnectProvider",
+                "iam:GetOpenIDConnectProvider",
+                "iam:DeleteOpenIDConnectProvider"
+            ],
+            "Resource": "*"
+        }
+    ]
+}

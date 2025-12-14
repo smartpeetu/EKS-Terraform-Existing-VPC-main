@@ -1,0 +1,75 @@
+name: Deploy SAS ESM Infrastructure-2
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        description: 'Deployment action'
+        options:
+          - apply
+          - destroy
+        required: true
+        default: 'apply'
+
+permissions:
+  id-token: write   # ✅ Required for OIDC
+  contents: read    # ✅ Allows checkout to work
+
+jobs:
+
+  Pre-requisites-installation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install kubectl
+        shell: bash
+        run: |
+          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl.sha256"
+          echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
+          sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+
+  Pre-requisites-check:
+    needs: [Pre-requisites-installation]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify kubectl installation
+        shell: bash
+        run: |
+          kubectl version --client
+
+  Deploy-eniconfig:
+    needs: [Pre-requisites-installation, Pre-requisites-check]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nginx-ingress-controller
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up AWS credentials
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          role-to-assume: ${{ vars.ACTIONSROLE }}
+          aws-region: ap-south-1
+          audience: sts.amazonaws.com
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig --region ap-south-1 --name dev-ubi-xops-eks-cluster
+
+      - name: Set env for aws-node daemonset for eni custom network cfg
+        run: |
+          kubectl set env daemonset aws-node -n kube-system AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG=true
+          
+      - name: Set env for aws-node daemonset for eni config label
+        run: |
+          kubectl set env daemonset aws-node -n kube-system ENI_CONFIG_LABEL_DEF=failure-domain.beta.kubernetes.io/zone
+
+      - name: Apply ENIConfig
+        run: |
+          set -a
+          source eni-vars.env
+          set +a
+          envsubst < eniconfig.yaml | kubectl apply -f -
